@@ -114,7 +114,10 @@ body.bossCine #bsBars i{ height:11vh } body.bossCine #hud{ opacity:0; pointer-ev
       mix.stopAllAction(); act.reset(); act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; act.timeScale = timing.speed; act.play();
       // Preserve the interrupted skill's evaluated pose for a short transition.
       // Restarting it from frame zero here would reintroduce a visible snap.
-      if (previous && previous !== act) { previous.enabled = true; previous.time = previousTime; previous.paused = true; previous.setEffectiveWeight(1); previous.play(); previous.fadeOut(.18); act.fadeIn(.18); }
+      if (previous && previous !== act) { previous.enabled = true; previous.time = previousTime; previous.paused = true; previous.setEffectiveWeight(1); previous.play(); previous.fadeOut(.18); act.fadeIn(.18);
+        // stopAllAction restores bound properties immediately. Re-evaluate the
+        // saved outgoing pose now, before any renderer/bounds query can see rest.
+        mix.update(0); }
       st.dying.clip = true; if (dk) st.dying.mix = mix; }
     const near = Math.hypot(pp.x - bx, pp.z - bz) < (cfg.plateR || 34);
     if (near) { let dx = pp.x - bx, dz = pp.z - bz; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d; const r = h * 2.0, by = o.root.position.y;
