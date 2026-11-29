@@ -1,0 +1,76 @@
+보스 확대 접점·다리 이완 후보 인계 — v97, 2026-11-30
+
+전체 보스/기존4급 완료 아님. main/Render 배포 없음. 후보를 게임/AI에 등록하지 않았다.
+v96 및 2026-11-29-boss-death-transition-handoff.txt를 이어간다.
+명시적 fetch한 origin/main cfee0b62c62d4165d4f382ba175d2398ada19383은 이미 조상이다.
+Claude 던전/world3d/지도/CSS 파일은 직접 수정하지 않았다. 브랜치 gpt/bosses-kit만 push한다.
+
+1. 먼저 확대한 실제 표면
+기존 v96 런타임 표면을 다시 내보내지 않고 선택 프레임112에 측정한 부위 카메라를 적용했다.
+render_boss_surface.py에 --target(Three 월드 좌표), --radius, --frames를 추가했다.
+얼굴/목 중심 약(-.50,.33,2.9), 반경.65, 앞/뒤35도 시선.
+다리 중심 약(-.20,.50,.79), 반경.75,45도/위20도 시선.
+이미지 (루트 output/bosses-kit-2026-10-13 아래):
+close-v97-neck-front/pose-112.png, close-v97-neck-reverse/pose-112.png,
+close-v97-legs/pose-112.png — 모두 실제 열어 확인했다.
+기존 사망 끝에 길고 뾰족한 두 하부 부속지가 위로 굽은 채 고정돼 있었다.
+목/얼굴 연결은 이 두 찰흙 구도에서 큰 찢김이 보이지 않지만 날개 뿌리 가림이 있다.
+원본 재질의 목 코어, 삼킨 빛의 일제 소등 및 네 날개 각성은 이 검수로 승인하지 않는다.
+원작 EP17 §5~10: 찢긴 날개→관절 제어 코어→수거 코어 흡수→네 날개→삼킨 빛 소등을 확인했다.
+
+2. 새 최신 후보 (원본/기존 후보 불변)
+art/review/part1/celestial-settle-study.glb, 15196280bytes,9클립/9morph.
+SHA256 dcc3919b9b73670ee8f2929ab8dd98bbb7adf5b7278dc4a1c9790c41acd4d9ed.
+source celestial-rest-study.glb SHA256 a86440989390334769065fac5fe4ef4ba4126d00438baaedc0489e96a3f7f73d 불변.
+tools/3d/celestial-settle-study.mjs: 기존7morph에 좌/우 LowerLegRelease 두 개를 더한다
+(실제 target 이름 LeftLegRelease/RightLegRelease). 좌1.65~2.30초, 우1.85~2.50초.
+초기 쓰러짐의 버팀은 유지하고 접촉 뒤 하부 부속지만 차례로 푼다. 몸통 높이를 다시 맞추지 않는다.
+각 부속지의 실제 표면 접촉 cap을 구하며 최종 좌/우 cap1이다. 몸통·목·팔·날개 지지는 불변.
+기존8클립/사망1.65초 전은 동일. 변형되는 부위 밖 실제 표면도 동일함을 확인했다.
+검수 화면의 명시적 settle 선택/구조 목록/QA 런타임 어댑터 기본값만 새 후보를 가리킨다.
+라이브 zones/KIT/AI/서버/게임은 바꾸지 않았다. 박 준장 최신15클립과 기존4급 상태도 보존했다.
+
+3. 실패를 남기고 고친 부분
+첫 좌우 구분 mask는 중심선0.015~0.07m를 천천히 섞었다. 그러나 실제 발끝은
+x 절댓값 약0.024~0.05m라 일부가 mask에서 빠져 .94/.82m 높이에 남았다.
+시험의 «lower appendage remains rigidly braced»가 실패했다.
+실패 GLB: output/bosses-kit-2026-10-13/celestial-settle-v97-attempt1-narrow-feet.glb.
+로그 settle-v97-attempt1-failed.log. 이 파일을 negative override로 다시 넣어 같은 실패를 확인했다:
+settle-v97-negative.log. 합격 기준을 낮추지 않고 실제 폭에 맞춰 중심선0~0.015m만 섞도록 고쳤다.
+
+4. 시험
+새 celestial-settle-study.test.mjs는 원본 SHA/앞선 클립/기존 접점/좌우 시간차/실제 바닥/늘어짐을 본다.
+하부 대표 영역 최대 높이 좌 .997126→.164803m, 우1.007489→.196115m.
+death2.0초 높이 감소 좌 .471264m/우 .114266m. 양쪽이 동시에 풀리지 않는다.
+480Hz 전 표면 바닥 최저 -.293441mm / 최고1.813571mm,
+edge ratio .611432~1.593008, 표본 정점 최대 이동.0237002m.2.50초 뒤 정지.
+새 후보로 실제 kit/mixer/stage 네 시작 상태도 다시 시험: handoff0m,1.1초 착지,
+모션 구간 최저 -1.437448mm 이내. 표적2통과/실패0/7097.1399ms: settle-v97-runtime-tests.log.
+전체1487 /1485통과 /실패0 /skip2 /171802.8909ms: npm-test-v97.log.
+Node/Python 문법/git diff --check 통과. 숫자나 파일만으로 시각 합격하지 않는다.
+
+5. 새 후보 시각 검수와 영상
+기존 런타임 함수/120Hz call order, 실제 스킨·morph45,886정점/59,999삼각형을 사용했다.
+새 표면: settle-v97-runtime-surface/manifest.json, death-from:fold:1600,113프레임30fps.
+settle-v97-end-whole/pose-112.png 및 settle-v97-end-legs/pose-112.png를 원본 해상도로 확인했다.
+기존 close-v97-legs와 같은 카메라로 비교하면 위로 고정됐던 두 발끝이 지면 쪽으로 따로 내려온다.
+이 구도에서 큰 찢김·몸통 들어올림·돌연한 튐은 보이지 않았다. 완전한 보스 승인 아님.
+
+videos/celestial-settle-v97-runtime-whole.webm —113프레임/30fps/1011248bytes,
+전체 사망2.4배/45도/위30도, 원본 body 전체가 포함된다.
+videos/celestial-settle-v97-runtime-legs-close.webm —43프레임/30fps/605090bytes,
+런타임2.333333~3.714286초(프레임70~112)의 변경된 다리 이완만 확대한다.
+각 -all-frames/sheet-1~6.jpg 및 sheet-1~3.jpg를 모두 열어 총156프레임/9시트를 확인했다.
+다리가 좌우 시간차로 내려오고 마지막에 멈춘다. 초기 버팀/날개 펼침/기존 손 이완은 유지된다.
+찰흙+독립 카메라+가짜 UI DOM이므로 게임 재질/실전 AI/카메라/서버 판정/실시간 성능 증거가 아니다.
+전 클립 영상을 다시 반복하지 않았다. 기존 v96 표면은 필요한 접점1프레임에 재사용했고,
+새 후보의 실제 바뀐 사망만 렌더했다. 인코딩은 기존 PNG 재사용. 모든 프로세스 완료.
+
+6. 다음 작업
+현재 settle9클립/9morph dcc3919b와 박 준장15클립에서 계속한다. 원본 rest/fall과 v96 튐 수정 보존.
+셀레스티얼 코어/발광/네 날개 각성, 넘어짐·기상과 관련 실제 기술 전환이 남아 있다.
+다른 정지 보스 독립 부위·고유 종료, 박 준장 코트/그립/7기술/경례,
+드로퍼 로컬 몸체·천장4체/K3세 처치·하나 도주도 계속한다.
+실제 필드 발사·환경 가림·접지·판정시간·부정검증·휴대폰 가로750x298·솔로/서버 일치,
+Claude2인 검수 후에만 main/Render. 그 뒤 기존4급과 파일/이미지/영상 전달까지 완료한다.
+이번 작업은 무료 로컬 편집/렌더다. Hi3D/추가 결제/충전/구독/자격증명/보상 밸런스 변경 없음.
