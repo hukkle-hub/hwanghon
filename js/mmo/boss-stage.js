@@ -104,6 +104,8 @@ body.bossCine #bsBars i{ height:11vh } body.bossCine #hud{ opacity:0; pointer-ev
 
   function death(o, done) { const st = o.stage; if (!st) { done && done(); return; } if (st.dying) return; const cfg = st.cfg, pp = player(), bx = o.root.position.x, bz = o.root.position.z, h = o.h || 3;
     st.dying = { t: 0, done, sink: 0, y0: o.model ? o.model.position.y : 0, rx0: o.model ? o.model.rotation.x : 0, ry0: o.root.position.y, mix: null, clip: false };
+    const ownedFX=FX(o);if(ownedFX?.glow){ownedFX.glow.intensity=0;ownedFX.glow.visible=false;}ownedFX?.surfaceCore?.setAlive(false);ownedFX?.attackFX?.clear();
+    if(ownedFX){for(const r of ownedFX.ringPool||[]){r.active=false;r.m.visible=false;}ownedFX.ringActive=0;for(const b of ownedFX.bolts||[]){b.m.visible=false;b.t=9;}}
     if (FX(o) && FX(o).warning) { FX(o).warning.visible = FX(o).warningOutline.visible = false; } if (o.dom && o.dom.warn) o.dom.warn.visible = false;
     if (o.netAct) o.netAct = { ...o.netAct, motion: 'death', seq: (o.netAct.seq || 0) + 1e6 };
     /* 쓰러지는 클립: 클레이브(actions) · 지배형(dacts — 죽으면 월드 루프가 dmix 를 안 돌려서 여기서 돌린다) · 그 밖(deathClip) · 없으면(정지 모델) 앞으로 기울며 주저앉기 */
@@ -124,12 +126,12 @@ body.bossCine #bsBars i{ height:11vh } body.bossCine #hud{ opacity:0; pointer-ev
       shot = { kind: 'death', o, t: 0, dur: timing.shotDuration, blendIn: .5, blendOut: .7, orbit: { cx: bx, cz: bz, r, a0: Math.atan2(dx, dz) - .5, a1: Math.atan2(dx, dz) + .35, y0: by + h * .5, y1: by + h * .8 } };
       shot.beats = [[.9, () => play('clear')], [timing.cardAt, () => showCard(cfg.name + ' 처치', cfg.down || '', 2.4)]];
       lockT = shot.dur; lock(true); flash('#fff', .75, .6); play('ult'); }
-    music('off'); st.rimK.value = cfg.rimK * 2; if (st.aura) st.aura.material.opacity = .9; }
+    music('off'); st.rimK.value = o.b.id==='celestial2' ? 0 : cfg.rimK * 2; if (st.aura) st.aura.material.opacity = o.b.id==='celestial2' ? 0 : .9; }
 
   function ring(o, r) { if (!FX(o) || !FX(o).ringPool) return; const p = FX(o).ringPool.find(x => !x.active) || FX(o).ringPool[0]; p.active = true; p.t = 0; p.life = .7; p.r = r; p.m.visible = true; p.m.material.color.setHex(o.stage.cfg.core); p.m.position.set(o.root.position.x, (FX(o).floor || 0) + .06, o.root.position.z); FX(o).ringActive = (FX(o).ringActive || 0) + 1; }
   const hex = c => '#' + c.toString(16).padStart(6, '0');
 
-  function event(o, kind, data = {}) { const st = o && o.stage; if (!st) return; const cfg = st.cfg, pp = player(), d = Math.hypot(pp.x - o.root.position.x, pp.z - o.root.position.z);
+  function event(o, kind, data = {}) { const st = o && o.stage; if (!st || st.dying || !o.root.visible) return; const cfg = st.cfg, pp = player(), d = Math.hypot(pp.x - o.root.position.x, pp.z - o.root.position.z);
     if (kind === 'impact') { if (d < 22) { play('hit', { tier: 'smash', material: cfg.metal ? 'metal' : 'core' }); const k = Math.max(0, 1 - d / 22); kick = Math.max(kick, .22 + .38 * k); kickDir.set(pp.x - o.root.position.x, 0, pp.z - o.root.position.z).normalize(); kickDir.y = -.6; fovPunch = Math.max(fovPunch, 3.5 * k); } }
     else if (kind === 'counter') { play('counter', true); flash('radial-gradient(circle at 50% 50%, rgba(120,230,255,.75), transparent 65%)', .7, .45); kick = Math.max(kick, .3); kickDir.set(0, -1, 0); fovPunch = Math.max(fovPunch, -4); }
     else if (kind === 'tele') { if (d < 30) play('tele'); }   /* 예고 원 대신 표식만 쓰는 기술(방전 폭우) */
@@ -141,7 +143,7 @@ body.bossCine #bsBars i{ height:11vh } body.bossCine #hud{ opacity:0; pointer-ev
   function tick(dt, now = Date.now()) { const pp = player(); let plateFor = null, plateD = 1e9;
     for (const o of list) { const st = o.stage, cfg = st.cfg, alive = o.root.visible && !st.dying, bx = o.root.position.x, bz = o.root.position.z, d = Math.hypot(pp.x - bx, pp.z - bz);
       if (st.aura) { st.aura.visible = o.root.visible; st.aura.position.set(bx, (FX(o)?.floor || 0) + .03, bz); st.aura.material.opacity += ((alive ? .3 : 0) - st.aura.material.opacity) * Math.min(1, dt * 4); }   /* 바닥 예고는 없앴다(문서 224) — 발밑 기운은 늘 같은 세기 */
-      st.rimK.value += (cfg.rimK - st.rimK.value) * Math.min(1, dt * 1.6); st.impactT = Math.max(0, st.impactT - dt);
+      st.rimK.value += ((st.dying&&o.b.id==='celestial2'?0:cfg.rimK) - st.rimK.value) * Math.min(1, dt * 1.6); st.impactT = Math.max(0, st.impactT - dt);
       const a = o.netAct;
       if (alive) {
         /* 준비 동작 박자마다 기합음 — boss-motion warning() · kit-motion 이 고른 박자(warnSeq · warnBeat). 바닥 예고는 없고 몸이 알린다 (문서 224) */

@@ -1,0 +1,82 @@
+보스 표면 코어 / 사망 소등 인계 — v99, 2026-11-30
+
+전체 보스/기존4급 완료 아님. main/Render 배포·후보 게임 등록·Claude2인 검수 없음.
+v98 및 2026-11-30-boss-recovery-handoff.txt에서 이어간다. 기존11클립/9morph GLB는 불변이다.
+최신 main을 fetch하고 보존한다. Claude 던전/world3d/indoor/CSS/지도 파일은 직접 수정하지 않았다.
+
+1. 실제 연출 경로의 사망 소등 수정
+kit-motion의 일반 glow는 죽는 동안에도 기본 세기.6으로 되돌아가고 있었다.
+boss-stage 사망 시작에서 소유 glow를 즉시0/비표시로 만들고 공격 볼륨을 즉시 clear한다.
+updateKitMotion도 dying 또는 숨은 actor에서 glow를0으로 유지해 다음 프레임 재점등을 막는다.
+셀레스티얼2의 rim/aura는 사망 즉시0이며 이후 dying tick에서도 rim이 복구되지 않는다.
+다른 보스의 기존 rim 연출은 보존했다. 서버 AI/판정/보상 규칙은 바꾸지 않았다.
+이미 켜진 ring/bolt도 사망 순간 끄고, dying/숨은 actor에는 뒤늦은 phase/counter/impact 연출을 받지 않는다.
+실제 late phase 호출이 사체 rim을 .88로 다시 켜는 실패를 재현했다:
+core-v99-late-event-negative.log. 이 반례는 상태 주입이 아니라 수정 전 event 경로를 실제 호출한 것이다.
+원본 텍스처 속 모든 빛/전체 장면 플래시까지 검수 완료했다는 뜻은 아니다.
+
+2. 새 표면 코어는 명시적 opt-in 후보
+js/mmo/boss-surface-core.js는 bindBossSurfaceEmitter로 실제 삼각형 정점/가중치/법선을 따른다.
+spec의 정점 수·삼각형·원래 좌표가 다르면 닫힌 상태로 실패한다. 임의 바운딩 박스에 붙이지 않는다.
+geometry1개+PointLight1개, 추가 할당 없이 갱신. opaque/depthTest/depthWrite를 유지하고 halo는 없다.
+표면에서35mm 떨어진 중심에 작은 결정이 일부 박히는 구조다. 그림자 없는 국소 광원은 실제 필드 가림 검수가 남는다.
+죽는 즉시 결정 emissiveIntensity와 국소 광원을0으로 만들며 hide/dispose/다시 출현도 처리한다.
+게임 KIT에는 coreSurface를 설정하지 않았다. QA death 어댑터의 coreSurface 옵션으로만 실제 모듈을 켠다.
+원본 재질·게임 카메라·모바일·2인/서버 시각 합격 전에는 켜지 않는다.
+
+몸체는 art/review/part1/celestial-recovery-study.glb,11클립/9morph,
+SHA256 9a3c75584f0a56ff93cc5a4b9925fabdcb919ee0da8c697cba28ab5da539a18b 불변.
+tools/3d/celestial-core-surface.mjs: 머리 밑 뒤쪽 실제 삼각형28272,
+정점21098/21085/21094, 가중치 .244649951/.549158488/.206191561.
+rest 부착점 약(.008080,3.351991,-.163870)m. bbox 중심이 아니다.
+
+3. 확대 이미지로 첫 부착 실패를 거절
+첫 측정점 y2.944692는 목이 아니라 몸통 뒤판이었다. 수치/바인딩 시험은 통과했지만
+core-v99-probe/pose-000.png를 실제 열어 보고 잘못된 해부 위치를 발견했다.
+실패 spec: output/bosses-kit-2026-10-13/core-v99-rejected-thoracic-socket.json.
+목/머리 밑 기준으로 다시 측정해 y3.351991로 옮겼다. core-v99-neck-probe의0/15프레임을 확인했다.
+«head-base region» 시험에 실패 spec을 넣으면 «socket is on the torso plate»에서 실패한다:
+core-v99-socket-negative.log. 위치를 천 색/광택으로 가리지 않았다.
+단순 결정의 돌출·하우징·원본 재질 품질은 추가 보정 대상이다. 전체 모델 승인으로 세지 않는다.
+
+4. 시험
+boss-core-shutdown.test.mjs: 머리 밑 영역,307개 실제 클립 표본의 삼각형 추적,
+비균일 scale/yaw, stale topology/LOD/원래 정점 변경 거절, depth/수명/숨김/복원/소등 유지.
+core-v99-negative.log는 예전 «켜진 사체» 상태를 의도적으로 주입해 실패시킨 반례다.
+이 로그를 수정 전 파일 그대로 실행한 결과라고 부르지 않는다.
+초기 표적30통과/실패0/1342.82ms: core-v99-targeted.log.
+수정한 부착점의3시험 통과/실패0/1439.1768ms: core-v99-final-targeted.log.
+1차 전체1492/1490통과/실패0/skip2/167424.773ms: npm-test-v99.log.
+해부 위치 반례/즉시 aura 소등/초기 숨김 포함 전체1493/1491통과/실패0/skip2/167460.5997ms:
+npm-test-v99-final.log. 이후 발견한 late phase 재점등까지 막은 최종 표적31통과/실패0/1384.6649ms:
+core-v99-final-regression.log. 최종 전체1493/1491통과/실패0/skip2/163518.2123ms:
+npm-test-v99-release-check.log. 이후 게임/서버/후보 변경 없음.
+Node/Python 문법 및 git diff --check 확인. 숫자만으로 시각 합격하지 않는다.
+
+5. 실제로 확인한 확대 영상 (루트 output/bosses-kit-2026-10-13 아래)
+tools/3d/export-boss-core-review.mjs: 완료된 v97 death body 표면을 재사용하고 새 실제 코어만 내보낸다.
+현재11클립 driver의 몸 표본과 기존 표면 차이 최대1.629899e-7m로 일치함을 확인했다.
+0.5초 활성 hold 뒤 실제 stage.death/kit/mixer를120Hz로 진행한다. 서버 AI 시나리오는 아니다.
+최종 manifest/sidecar: core-v99-final-review/manifest.json, core.json (128프레임/30fps).
+첫 core-v99-review는 몸통 오부착 실패 자료이므로 돌아가지 않는다.
+
+영상 videos/celestial-core-v99-final-close.webm —128프레임/30fps/1379051bytes.
+측정한 socket을 중심으로 반경.4m, 뒤180도/위35도 확대.
+각 -all-frames/sheet-1~7.jpg를 모두 열어128디코드 프레임을 확인했다.
+활성0/소등15프레임 비교,60/127 확대, whole-context0/127 전신도 실제 열어 보았다.
+황금색 상태가 사망 순간 어두워지고, 쓰러지는 동안 다시 켜지지 않으며 머리 밑을 따라간다.
+정점 법선에 맞춰 붙지만 뾰족한 결정은 아직 단순하고 일부 가림/돌출이 있다.
+
+이 렌더의 몸은 찰흙이며 코어 색은 실제 material의 color+emissive*intensity를 보여 주는
+진단용 색 대체다. Three.js의 원본 PBR/발광/블룸/조명/림 셰이더를 렌더한 것이 아니다.
+따라서 이 영상은 소유 geometry/부착/상태 전환 검수이며 실제 게임 재질 합격은 아니다.
+완료된 전체 사망/body 영상을 반복하지 않고 변경된 코어 확대 영상과 전신2장만 만들었다.
+
+6. 다음 작업
+현재 recovery11클립/9morph와 보정한 surface spec에서 계속한다. 원본/settle/rest/fall 및 v98 전환 보존.
+결정의 하우징/원본 재질·실제 필드 빛과 가림/거리·모바일 비용을 검수한 뒤만 KIT opt-in을 연결한다.
+수거물 흡수·네 날개 각성·실제 반응 발동/목표 선택/타격 일치가 남아 있다.
+다른 정지 보스 부위 동작/고유 종료, 박 준장15클립 코트/그립/7기술/경례,
+드로퍼 로컬 몸체·천장4체/K3세 처치·하나 도주도 완료해야 한다.
+모든 필드 연계·가림·접지·부정 검증·휴대폰 가로750x298·서버/솔로·Claude2인 검수 후 main/Render.
+그 뒤 기존4급 및 파일/이미지/영상 전달까지 한다. 추가 결제/충전/구독/Hi3D/자격증명/미정 밸런스 변경 없음.

@@ -4,6 +4,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { applyWind } from './windup.js';
 import { createStaticBossFX } from './static-boss-fx.js';
+import { createBossSurfaceCore } from './boss-surface-core.js';
 
 const curve = (pts, t) => { if (!pts || !pts.length) return 0; if (t <= pts[0][0]) return pts[0][1]; for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) { const [t0, v0] = pts[i - 1], [t1, v1] = pts[i]; return v0 + (v1 - v0) * (t - t0) / Math.max(1, t1 - t0); } return pts[pts.length - 1][1]; };
 const S = (def, a, at) => at + (def && def.jitter && at >= def.jitter.at ? (a && a.shift) || 0 : 0);   /* 리듬 깨기: 멈춤 뒤 박자만 민다 (서버와 같은 식) */
@@ -28,6 +29,7 @@ export function setupKitMotion(o, gl, model, scene, kit, floor = 0, reduced = fa
   const glow = new THREE.PointLight(0x9b7bff, 0, 7, 1.6); glow.userData.keepLit = true; (chest || model).add(glow);   /* 가슴 균열 — 유일한 예고 빛 (문서 181) */
   o.kfx = { kit, bolts, dim: 0, telling: false, warnSeq: -1, warnBeat: -1, ringPool, ringActive: 0, floor, glow, baseY: model.position.y, reduced, clip: null, seq: NaN, hitIdx: 0, from: null };
   o.kfx.attackFX = createStaticBossFX(o, scene, floor, reduced);
+  o.kfx.surfaceCore = kit.coreSurface ? createBossSurfaceCore(o,scene,kit.coreSurface,reduced) : null;
   o.kfx.baseYaw = o.root.rotation.y;
   o.kfx.baseRootY = o.root.position.y;
   play(o, kit.idleClip || 'idle', true); return o.kfx;
@@ -117,7 +119,10 @@ export function updateKitMotion(o, dt, now) {
   }
   if (fx.attackFX) fx.attackFX.update(a, dying ? null : skill, t);
   { const q = tell >= 0 && skill.tells[tell], p = q ? Math.max(0, Math.min(1, (t - S(skill, a, q.from)) / Math.max(1, S(skill, a, q.at) - S(skill, a, q.from)))) : 0;   /* 가슴 균열 — 몸의 일부(바닥 표시 아님) */
-    fx.glow.intensity += ((q ? 1 + p * 4 : skill ? 1.6 : .6) - fx.glow.intensity) * Math.min(1, dt * 6); }
+    fx.glow.visible = !dying && o.root.visible;
+    if (!fx.glow.visible) fx.glow.intensity = 0;
+    else fx.glow.intensity += ((q ? 1 + p * 4 : skill ? 1.6 : .6) - fx.glow.intensity) * Math.min(1, dt * 6);
+    fx.surfaceCore?.update(now,p); }
   /* 무거운 판정이 지나가면 충격(카메라 킥·고리) — 난무 잔타는 빼고 */
   if (skill && !dying) while (fx.hitIdx < skill.hits.length && t >= S(skill, a, skill.hits[fx.hitIdx].at)) { const i = fx.hitIdx++, h = skill.hits[i], mk = h.atTarget && a.marks && a.marks[i];
     if (t - S(skill, a, h.at) > 250) continue; // join/resume: do not replay expired impacts, sound or camera kicks
@@ -133,4 +138,4 @@ export function updateKitMotion(o, dt, now) {
   return ev;
 }
 function ring(fx, x, z, r) { const p = fx.ringPool.find(q => !q.active) || fx.ringPool[0]; p.active = true; p.t = 0; p.life = .7; p.r = r; p.m.visible = true; p.m.position.set(x, fx.floor + .06, z); fx.ringActive++; }
-export function hideKitMotion(o) { const fx = o.kfx; if (!fx) return; if (fx.flightReaction && !o.stage?.dying) o.root.position.y = fx.baseRootY; fx.flightReaction = null; fx.liftReturn = null; fx.telling = false; fx.dim = 0; if (o.wind) applyWind(o, null, 0); fx.attackFX?.clear(); for (const b of fx.bolts) { b.m.visible = false; b.t = 9; } for (const r of fx.ringPool) { r.active = false; r.m.visible = false; } fx.ringActive = 0; fx.glow.intensity = 0; o.netAct = null; fx.seq = NaN; if (o.model) o.model.position.y = fx.baseY; }
+export function hideKitMotion(o) { const fx = o.kfx; if (!fx) return; if (fx.flightReaction && !o.stage?.dying) o.root.position.y = fx.baseRootY; fx.flightReaction = null; fx.liftReturn = null; fx.surfaceCore?.hide(); fx.telling = false; fx.dim = 0; if (o.wind) applyWind(o, null, 0); fx.attackFX?.clear(); for (const b of fx.bolts) { b.m.visible = false; b.t = 9; } for (const r of fx.ringPool) { r.active = false; r.m.visible = false; } fx.ringActive = 0; fx.glow.intensity = 0; o.netAct = null; fx.seq = NaN; if (o.model) o.model.position.y = fx.baseY; }
