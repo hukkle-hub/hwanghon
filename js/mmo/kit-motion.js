@@ -29,6 +29,7 @@ export function setupKitMotion(o, gl, model, scene, kit, floor = 0, reduced = fa
   o.kfx = { kit, bolts, dim: 0, telling: false, warnSeq: -1, warnBeat: -1, ringPool, ringActive: 0, floor, glow, baseY: model.position.y, reduced, clip: null, seq: NaN, hitIdx: 0, from: null };
   o.kfx.attackFX = createStaticBossFX(o, scene, floor, reduced);
   o.kfx.baseYaw = o.root.rotation.y;
+  o.kfx.baseRootY = o.root.position.y;
   play(o, kit.idleClip || 'idle', true); return o.kfx;
 }
 function play(o, name, loop, clamp = false, restart = false) {
@@ -56,11 +57,20 @@ export function applyKitAction(o, a, now) {
   if (fx.seq !== a.seq && o.netAct?.motion === 'skill' && a.motion !== 'skill' && o.model) fx.liftReturn = { from: o.model.position.y, start: now };
   o.netAct = a;
   if (fx.seq !== a.seq) { fx.seq = a.seq; fx.hitIdx = 0;
+    if (fx.flightReaction && a.motion !== 'down' && a.motion !== 'getup') fx.flightReaction = { from: o.root.position.y, to: fx.baseRootY, start: now, delay: 0, duration: 280 };
     if (a.motion === 'skill') { const def = fx.kit.skills[a.skill]; const act = play(o, def && def.clip, false, true); if (act) act.paused = true; fx.from = { x: a.fromX ?? a.x, z: a.fromZ ?? a.z }; o.root.position.x = fx.from.x; o.root.position.z = fx.from.z; o.root.rotation.y = fx.kit.stationary || fx.kit.fixed ? fx.baseYaw : a.yaw; }
     else if (REACTIONS.has(a.motion)) {
       const name = reactionClip(fx, a.motion), available = !!o.kacts[name];
       const reaction = play(o, name, !available, available, available);
       if (available && reaction) reaction.paused = true;
+      // Only real authored knockdown/recovery takes ground a flying actor.
+      // Transfer any interrupted skill lift to the root before returning the
+      // model to baseY, preserving the actual combined world height.
+      if (available && reaction && o.b.fly > 0 && (a.motion === 'down' || a.motion === 'getup')) {
+        const from = o.root.position.y + (o.model ? o.model.position.y - fx.baseY : 0), duration = reaction.getClip().duration * 1000;
+        if (o.model) o.model.position.y = fx.baseY; fx.liftReturn = null; o.root.position.y = from;
+        fx.flightReaction = { from, to: a.motion === 'down' ? fx.baseRootY - o.b.fly : fx.baseRootY, start: a.startedAt, delay: a.motion === 'getup' ? duration * .64 : 0, duration: a.motion === 'getup' ? duration * .36 : Math.min(900, duration) };
+      }
     }
     else play(o, a.motion === 'walk' || a.motion === 'return' ? 'walk' : (fx.kit.idleClip || 'idle'), true); }
 }
@@ -81,6 +91,7 @@ export function updateKitMotion(o, dt, now) {
   const fx = o.kfx, a = o.netAct, ev = {}; if (!fx) return ev; const dying = !!(o.stage && o.stage.dying);
   const skill = a && a.motion === 'skill' ? fx.kit.skills[a.skill] : null, t = a ? Math.max(0, now - a.startedAt) : 0;
   if (a && !dying) {
+    if (fx.flightReaction) { const f = fx.flightReaction, u = Math.max(0, Math.min(1, (now - f.start - f.delay) / Math.max(1, f.duration))), k = u * u * (3 - 2 * u); o.root.position.y = f.from + (f.to - f.from) * k; }
     if (skill && skill.move && fx.from) { const d = curve(skill.move, t); o.root.position.x = fx.from.x + Math.sin(a.yaw) * d; o.root.position.z = fx.from.z + Math.cos(a.yaw) * d; o.root.rotation.y = a.yaw; }
     else { const k = Math.min(1, dt * (skill ? 14 : 9)); o.root.position.x += (a.x - o.root.position.x) * k; o.root.position.z += (a.z - o.root.position.z) * k; o.root.rotation.y = yawLerp(o.root.rotation.y, a.yaw, Math.min(1, dt * (skill ? 12 : 4))); }
     if (o.model) {
@@ -122,4 +133,4 @@ export function updateKitMotion(o, dt, now) {
   return ev;
 }
 function ring(fx, x, z, r) { const p = fx.ringPool.find(q => !q.active) || fx.ringPool[0]; p.active = true; p.t = 0; p.life = .7; p.r = r; p.m.visible = true; p.m.position.set(x, fx.floor + .06, z); fx.ringActive++; }
-export function hideKitMotion(o) { const fx = o.kfx; if (!fx) return; fx.liftReturn = null; fx.telling = false; fx.dim = 0; if (o.wind) applyWind(o, null, 0); fx.attackFX?.clear(); for (const b of fx.bolts) { b.m.visible = false; b.t = 9; } for (const r of fx.ringPool) { r.active = false; r.m.visible = false; } fx.ringActive = 0; fx.glow.intensity = 0; o.netAct = null; fx.seq = NaN; if (o.model) o.model.position.y = fx.baseY; }
+export function hideKitMotion(o) { const fx = o.kfx; if (!fx) return; if (fx.flightReaction && !o.stage?.dying) o.root.position.y = fx.baseRootY; fx.flightReaction = null; fx.liftReturn = null; fx.telling = false; fx.dim = 0; if (o.wind) applyWind(o, null, 0); fx.attackFX?.clear(); for (const b of fx.bolts) { b.m.visible = false; b.t = 9; } for (const r of fx.ringPool) { r.active = false; r.m.visible = false; } fx.ringActive = 0; fx.glow.intensity = 0; o.netAct = null; fx.seq = NaN; if (o.model) o.model.position.y = fx.baseY; }

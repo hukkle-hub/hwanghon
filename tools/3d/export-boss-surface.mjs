@@ -7,12 +7,13 @@ import * as T from '../../vendor/three/three.module.js';
 import {GLTFLoader} from '../../vendor/three/GLTFLoader.js';
 import {createReviewPoser} from './boss-close-review.mjs';
 import {createDeathRehearsal} from './boss-death-rehearsal.mjs';
+import {createRecoveryRehearsal} from './boss-recovery-rehearsal.mjs';
 const [source,output,clipName='death',sampling='30']=process.argv.slice(2);
 if(!source||!output)throw Error('Usage: node export-boss-surface.mjs source.glb output-directory clip fps|times=0,1,2');
 const bytes=fs.readFileSync(source),loader=new GLTFLoader();loader.register(()=>({name:'clay-no-textures',loadTexture:()=>Promise.resolve(new T.Texture())}));
-const transition=/^death-from:([a-z]+):(\d+)$/.exec(clipName),rehearsal=transition?await createDeathRehearsal({source,skill:transition[1],skillAt:Number(transition[2])}):null;
+const transition=/^death-from:([a-z]+):(\d+)$/.exec(clipName),rehearsal=clipName==='recovery-chain'?await createRecoveryRehearsal({source}):transition?await createDeathRehearsal({source,skill:transition[1],skillAt:Number(transition[2])}):null;
 if(rehearsal)rehearsal.begin();
-const gl=rehearsal?.gl||await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),''),clip=rehearsal?{duration:rehearsal.o.stage.dying.timing.motion}:gl.animations.find(c=>c.name===clipName);
+const gl=rehearsal?.gl||await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),''),clip=rehearsal?{duration:rehearsal.duration??rehearsal.o.stage.dying.timing.motion}:gl.animations.find(c=>c.name===clipName);
 if(!clip)throw Error('Missing clip: '+clipName);
 const fps=Number(sampling),times=sampling.startsWith('times=')?sampling.slice(6).split(',').map(Number):Number.isFinite(fps)&&fps>0?Array.from({length:Math.ceil(clip.duration*fps)+1},(_,i)=>Math.min(i/fps,clip.duration)):[];
 if(!times.length||times.some(t=>!Number.isFinite(t)||t<0||t>clip.duration+1e-6))throw Error('Invalid sample times');
@@ -28,5 +29,5 @@ for(let frame=0;frame<times.length;frame++){
  for(const mesh of meshes)for(let i=0;i<mesh.geometry.attributes.position.count;i++){mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld);positions[n++]=point.x;positions[n++]=-point.z;positions[n++]=point.y;bounds.expandByPoint(point);}
  allBounds.union(bounds);const file=`frame-${String(frame).padStart(3,'0')}.bin`;fs.writeFileSync(path.join(out,file),Buffer.from(positions.buffer),{flag:'wx'});frames.push({file,time,bounds:{min:bounds.min.toArray(),max:bounds.max.toArray()},...(rehearsal?{runtime:rehearsal.sample()}:{} )});
 }
-const manifest={source:path.resolve(source),sha256:crypto.createHash('sha256').update(bytes).digest('hex'),clip:clipName,fps:Number.isFinite(fps)?fps:null,vertexCount:count,triangleCount:indices.length/3,indexFile:'indices.bin',frames,bounds:{min:allBounds.min.toArray(),max:allBounds.max.toArray()},coordinateConversion:'Three x,y,z -> Blender x,-z,y',method:rehearsal?'Production kit/AnimationMixer/boss-stage call order at120Hz; actual surface, standalone clay camera; not live field/AI/server/mobile acceptance':'actual getVertexPosition with makePoser; clay-only surface export, not live game/AI/camera/timing acceptance',approved:false};
+const manifest={source:path.resolve(source),sha256:crypto.createHash('sha256').update(bytes).digest('hex'),clip:clipName,fps:Number.isFinite(fps)?fps:null,vertexCount:count,triangleCount:indices.length/3,indexFile:'indices.bin',frames,bounds:{min:allBounds.min.toArray(),max:allBounds.max.toArray()},coordinateConversion:'Three x,y,z -> Blender x,-z,y',method:clipName==='recovery-chain'?'Production kit/AnimationMixer at120Hz; explicit QA down-hold-getup timeline; actual surface, standalone clay camera; not field/AI/server/mobile acceptance':rehearsal?'Production kit/AnimationMixer/boss-stage call order at120Hz; actual surface, standalone clay camera; not live field/AI/server/mobile acceptance':'actual getVertexPosition with makePoser; clay-only surface export, not live game/AI/camera/timing acceptance',approved:false};
 fs.writeFileSync(path.join(out,'manifest.json'),JSON.stringify(manifest,null,2),{flag:'wx'});console.log(JSON.stringify({manifest:path.join(out,'manifest.json'),frames:frames.length,vertices:count,triangles:indices.length/3,sha256:manifest.sha256,approved:false}));

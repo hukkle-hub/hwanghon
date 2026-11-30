@@ -8,7 +8,7 @@ import {addWindRig} from '../../js/mmo/windup.js';
 import {surfaceBounds} from './boss-close-review.mjs';
 import KIT from '../../server/field-boss-kit.cjs';
 function stageDocument(){const ids=new Map();function element(){const e={style:{},dataset:{},children:[],hidden:false,innerHTML:'',textContent:'',get id(){return this._id;},set id(v){this._id=v;ids.set(v,this);},appendChild(c){this.children.push(c);return c;},getContext:()=>null,classList:{add(){},remove(){},toggle(){}}};return e;}return{head:element(),body:element(),createElement:element,getElementById:id=>ids.get(id)||null};}
-export async function createDeathRehearsal({source='art/review/part1/celestial-settle-study.glb',skill='dive',skillAt=1800}={}){
+export async function createDeathRehearsal({source='art/review/part1/celestial-recovery-study.glb',skill='dive',skillAt=1800}={}){
  const bytes=fs.readFileSync(source),loader=new GLTFLoader();loader.register(()=>({name:'qa-no-textures',loadTexture:()=>Promise.resolve(new T.Texture())}));const gl=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),''),scene=new T.Scene(),root=new T.Group(),model=gl.scene;
  const bounds=surfaceBounds(model),baseY=-bounds.min.y,h=bounds.max.y-bounds.min.y;model.position.y=baseY;root.position.y=3.4;root.add(model);scene.add(root);
  const o={b:{id:'celestial2',name:'셀레스티얼 검수',fly:3.4},root,model,h};setupKitMotion(o,gl,model,scene,KIT.KITS.celestial2);addWindRig(T,o);
