@@ -1,0 +1,63 @@
+보스 원본 재질 확대 검수 / 표면 코어 하우징 — v100, 2026-12-13
+
+전체 보스/기존4급 완료 아님. 후보 게임 등록, main/Render 배포, Claude2인 검수 없음.
+v99의11클립 복구 GLB와 head-base triangle28272를 그대로 이어간다.
+오래된 heartbeat의12클립 Park/19기술 중간안/거부된 torso socket으로 돌아가지 않는다.
+
+1. 이번 변경과 실제로 확인한 것
+tools/3d/core-material-review.html + capture-core-material.cjs를 추가했다.
+임시 fresh headless Chromium과127.0.0.1 임시 포트를 사용하며 사용자 브라우저/로그인/탭은 건드리지 않는다.
+실제 GLTFLoader로 원본 텍스처2개를 읽고 stageOf의재질설정, rimify, setupKitMotion,
+applyKitAction, prepare/mixer/update/stage.tick을 사용한다. 몸체는 현재 지도 h5.4/fly3.4로
+world와 같은 초기 크기/중앙 정렬을 적용한다. 원본 셰이더 검수이며 clay/state-color proxy가 아니다.
+검수 전용으로 coreSurface를 주입한다. 실제 서버/게임 KIT는 켜지 않는다.
+카메라는 고정 샘플을 실제렌더할 뿐이며 AI·전투 카메라·서버·실제 안드로이드 성능 승인이 아니다.
+
+첫 확대(core-v100-material-probe)는 v99결정이 무채색 한 면처럼 과하게 빛나고
+지지 구조 없는 돌출물처럼 보이는 것을 확인했다. 과한빛을 줄여 면을 읽을 수 있게 하고
+얕은 결정+불투명8각 하우징으로 바꿨다. 둘 다 실제 삼각형의 변형 법선을 따른다.
+코어 전용 PointLight는 제거했다. 이 컴포넌트는 자체 emission만 사용해 추가 동적광원/그림자맵이0이다.
+이는 기존 kit glow/다른 공격FX의 모든 빛샘까지 해결했다는 뜻이 아니다.
+사망 즉시 core emission, kit glow, rim/aura가0이고136프레임 동안 재점등하지 않는다.
+hide/재출현/잘못된LOD 실패/하우징과결정의4GPU자원 dispose도 검증했다.
+
+2. 확대·영상 증거 (루트 output/bosses-kit-2026-10-13)
+첫 원본재질 비교: core-v100-material-probe/
+하우징 비교: core-v100-housing-probe/
+최종 원본재질: core-v100-final-material/report.json 및 alive-close-150/180/240.png,
+alive-landscape.png(750×298), alive-whole.png, dead-whole.png.
+영상: videos/celestial-core-v100-original-material.webm
+136프레임30fps, 0.5초생전고정자세+4초사망의 실제 렌더. 파일1,562,229바이트.
+film/pose-000..135.png → VP8영상 → 모든136프레임 디코드.
+videos/celestial-core-v100-original-material-all-frames/sheet-1.jpg..7.jpg 전부 눈으로 확인했다.
+생전3각도/사망시작/마지막/전체맥락/가로화면도 원본해상도로 확대 확인했다.
+발광소등과면의명암은 개선됐으나 하우징은 여전히 단순 부착물이고 일부각도에서
+머리/등날개에 가려진다. 사망말기의 목 표면과 하우징 맞닿음·형태 통합은 추가검수 필요.
+전체샷에서 보이는 연한큰기하물은 기존 static-boss-fx의충전 볼륨이다(몸체텍스처라 단정하지 말 것).
+새 코어만 좋아졌다고 전체 몸체/공격연출 합격 처리하지 않는다.
+
+3. 실제 반례와 시험 범위
+core-v100-light-negative.log: PointLight를 의도적으로 다시 추가하자0광원 규칙 실패.
+core-v100-final-targeted.log: 3시험통과, 실제11클립307자세/부모비균일크기/회전/복구/해제.
+core-v100-depth-final/: 불투명벽 뒤 코어표시/코어숨김을 실제 WebGL PNG로 비교해 완전동일.
+core-v100-overlay-negative/: depthTest/depthWrite해제+renderOrder1000으로 실제벽투과 표시를
+의도적으로 만들자 픽셀동일검사가 실패했다. 해당 실패이미지도 확대확인했다.
+처음 core-v100-depth-negative/는 depth만 껐더니 벽이 나중에 그려져 반례가 약했다.
+이 첫 반례는 뜻밖에 통과했으므로 유효반례로 세지 않는다. draw순서를 강제한 최종 반례로 보강했다.
+최종 원본재질영상은 위 픽셀반례 추가 전 촬영됐으나 본체/재질/조명은 동일하다.
+별도 depth-final report에서 최종 촬영도구의 실가림 검사를 통과했다. 재렌더 중복 안 했다.
+전체시험 npm-test-v100.log:1493개/1491통과/실패0/건너뜀2,349058.2729ms.
+production-checkpoint-v100.json에도 최종 결과와 검증 범위를 기록했다.
+원본 GLB SHA256:9a3c75584f0a56ff93cc5a4b9925fabdcb919ee0da8c697cba28ab5da539a18b 불변.
+legacy export-boss-core-review.mjs는 crystal-only proxy로 현재 하우징을 생략한다.
+전체 최신재질 증거로 사용하지 말고 새 원본셰이더 HTML을 사용한다.
+
+4. 보존 / 다음 할 일
+최신 origin/main cfee0b62c62d4165d4f382ba175d2398ada19383를 명시fetch하고 조상포함 확인.
+world3d/던전/indoor/CSS/지도는 직접 편집하지 않았다. 원본/Claude5급/기존4급/Park15클립 보존.
+추가유료생성/충전/구독변경 없음. Playwright-core는 output/qa-tooling에만 설치, repo의존성 불변.
+먼저 목 표면과 코어 하우징의 맞닿음/피부연결을 확대하고 기존 충전볼륨의 가독성을 정리한다.
+코어흡수·4날개각성·실제필드 반응/타격/판정 일치·휴대폰 가로·Claude2인검수는 미완료다.
+다른정지5보스의 발사부위/종료/연결, Park코트/무기그립/7기술/경례, 드로퍼4개체/K3처치3+도주1 계속.
+해당 실제검수 전에는 후보를 main/Render나 실제 KIT에 등록하지 않는다.
+그다음 보존된4급15종30기술과 실제연결/배포/파일·이미지·영상전달을 마친다.

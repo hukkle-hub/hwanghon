@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><title>셀레스티얼 원본 재질 코어 검수 · 미승인</title>
+<style>body{margin:0;background:#26313d;color:#eee;font:14px sans-serif}header{padding:8px}canvas{display:block}#bsBars,#bsCard,#bsPlate,#bsFlash,#bsBanner{display:none!important}</style>
+<header>원본 텍스처·실제 Three 셰이더 검수 / 후보 전용 · 게임 등록·필드 판정 승인 아님</header><canvas></canvas>
+<script type="module">
+import * as T from '../../vendor/three/three.module.js';
+import {GLTFLoader} from '../../vendor/three/GLTFLoader.js';
+import {loadCjs} from '../../js/mmo/cjs-browser.js';
+import {createBossStage,stageOf,rimify} from '../../js/mmo/boss-stage.js';
+import {setupKitMotion,applyKitAction,prepareKitMotion,updateKitMotion} from '../../js/mmo/kit-motion.js';
+import {addWindRig} from '../../js/mmo/windup.js';
+import {CELESTIAL_CORE_SURFACE} from './celestial-core-surface.mjs';
+
+const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas'),antialias:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(1);renderer.outputColorSpace=T.SRGBColorSpace;
+const scene=new T.Scene();scene.background=new T.Color('#26313d');
+scene.add(new T.HemisphereLight(0xdbeaff,0x63524a,2.3));
+for(const [color,power,position]of [[0xffe0c0,2.5,[8,9,8]],[0xb9dfff,2,[-8,4,-5]]]){
+ const light=new T.DirectionalLight(color,power);light.position.set(...position);scene.add(light);
+}
+const camera=new T.PerspectiveCamera(35,1,.01,150);
+const source='../../art/review/part1/celestial-recovery-study.glb';
+const gl=await new GLTFLoader().loadAsync(source),model=gl.scene;
+const map=await fetch('../../maps/2d/southroad/map.json').then(r=>r.json());
+const b={...map.bosses.find(b=>b.id==='celestial2'),x:0,z:0},cfg=stageOf(b);
+model.traverse(m=>{if(m.isMesh){m.frustumCulled=false;m.castShadow=true;for(const mat of [].concat(m.material))Object.assign(mat,cfg.mat);}});
+model.userData.rimK=rimify(T,model,cfg.rim,cfg.rimK);
+// Match the world's body normalization, while substituting ONLY this QA asset.
+let box=new T.Box3().setFromObject(model);const scale=(b.visualH||b.h)/(box.max.y-box.min.y||1);
+model.scale.setScalar(scale);box.setFromObject(model);
+model.position.set(model.position.x-(box.min.x+box.max.x)/2,model.position.y-box.min.y,model.position.z-(box.min.z+box.max.z)/2);
+const root=new T.Group();root.position.y=b.fly||0;root.add(model);scene.add(root);
+const o={b,root,model,h:box.max.y-box.min.y};
+const kit=(await loadCjs('../../server/field-boss-kit.cjs')).KITS.celestial2;
+setupKitMotion(o,gl,model,scene,{...kit,coreSurface:CELESTIAL_CORE_SURFACE});addWindRig(T,o);
+const stage=createBossStage({THREE:T,scene,cam:camera,player:()=>new T.Vector3(0,0,100),sfx:()=>null});stage.attach(o);
+o.mixer.update(.2);applyKitAction(o,{motion:'skill',skill:'fold',seq:7,startedAt:0,endsAt:10000,x:0,z:0,fromX:0,fromZ:0,yaw:0,shift:0},1600);
+prepareKitMotion(o,1600);o.mixer.update(.2);updateKitMotion(o,.2,1600);scene.updateMatrixWorld(true);
+const core=o.kfx.surfaceCore,blocker=new T.Mesh(new T.BoxGeometry(.3,.4,.035),new T.MeshStandardMaterial({color:0x607080,roughness:.8}));
+blocker.visible=false;scene.add(blocker);
+let time=0,dead=false,removed=false;
+function advance(target){
+ if(target<0)return;if(!dead){stage.death(o,()=>{removed=true;root.visible=false;});dead=true;}
+ if(target<time-1e-9)throw Error('Death samples must advance monotonically');
+ while(time<target-1e-9){const dt=Math.min(1/60,target-time);time+=dt;const now=1600+time*1000;
+  prepareKitMotion(o,now);o.mixer.update(dt);updateKitMotion(o,dt,now);stage.tick(dt,now);scene.updateMatrixWorld(true);
+ }
+}
+function render({at=-1,width=1000,height=800,view='close',yaw=150,occluded=false,light=true,showCore=true}={}){
+ advance(at);renderer.setSize(width,height);camera.aspect=width/height;camera.updateProjectionMatrix();
+ const target=view==='whole'?new T.Box3().setFromObject(model).getCenter(new T.Vector3()):core.group.position.clone();
+ const distance=view==='whole'?12:1.15,a=yaw*Math.PI/180;
+ camera.position.copy(target).add(new T.Vector3(Math.sin(a)*distance,distance*.24,Math.cos(a)*distance));camera.lookAt(target);
+ blocker.visible=occluded;blocker.position.copy(target).lerp(camera.position,.34);blocker.quaternion.copy(camera.quaternion);
+ const saved=core.light?.visible,coreVisible=core.group.visible;if(core.light)core.light.visible=saved&&light;core.group.visible=coreVisible&&showCore;
+ renderer.render(scene,camera);if(core.light)core.light.visible=saved;core.group.visible=coreVisible;
+ return {time,dead,removed,source,bodyScale:scale,bodyHeight:o.h,corePosition:core.group.position.toArray(),
+  emissiveIntensity:core.crystal.material.emissiveIntensity,coreLightIntensity:(core.light?.intensity??0),
+  kitGlowIntensity:o.kfx.glow.intensity,rim:o.stage.rimK.value,aura:o.stage.aura?.material.opacity,
+  originalTextureCount:(()=>{const textures=new Set();model.traverse(m=>{for(const mat of [].concat(m.material||[]))for(const value of Object.values(mat))if(value?.isTexture)textures.add(value);});return textures.size;})(),
+  renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,programs:renderer.info.programs.length,
+  shaderErrors:renderer.info.programs.filter(p=>p.diagnostics?.runnable===false).length,
+  limits:'Isolated deterministic software WebGL fixture; no AI/server/field/mobile performance/2-player acceptance'};
+}
+window.coreReview={render,png:()=>renderer.domElement.toDataURL('image/png'),renderer,o,scene,camera};
+window.coreReview.initial=render();
+</script></html>
