@@ -22,7 +22,9 @@ for(const [color,power,position]of [[0xffe0c0,2.5,[8,9,8]],[0xb9dfff,2,[-8,4,-5]
  const light=new T.DirectionalLight(color,power);light.position.set(...position);scene.add(light);
 }
 const camera=new T.PerspectiveCamera(35,1,.01,150);
-const source='../../art/review/part1/celestial-recovery-study.glb';
+const storageCandidate=new URLSearchParams(location.search).get('storage');
+if(storageCandidate&&storageCandidate!=='v2')throw Error('Unknown storage candidate');
+const source=storageCandidate==='v2'?'../../art/review/part1/celestial-storage-open-study-v2.glb':'../../art/review/part1/celestial-recovery-study.glb';
 const gl=await new GLTFLoader().loadAsync(source),model=gl.scene;
 const map=await fetch('../../maps/2d/southroad/map.json').then(r=>r.json());
 const b={...map.bosses.find(b=>b.id==='celestial2'),x:0,z:0},cfg=stageOf(b);
@@ -92,9 +94,9 @@ function absorption(seconds,options={}){
  absorptionStudy??=createCelestialAbsorption(o,scene,CELESTIAL_STORAGE_SURFACE);if(!absorptionStudy)throw Error('Stale storage mesh');
  if(seconds<absorptionTime)absorptionStudy.reset();absorptionTime=seconds; // Explicit QA scrub, never a network clock rollback.
  if(o.wind){o.wind.g.position.set(0,0,0);o.wind.g.rotation.set(0,0,0);o.wind.g.scale.set(1,1,1);}
- directPose('idle',seconds%2.2);scene.updateMatrixWorld(true);core.update(seconds*1000);
+ const storageClip=gl.animations.find(c=>c.name==='absorb_storage');directPose(storageClip?'absorb_storage':'idle',storageClip?Math.min(storageClip.duration,seconds):seconds%2.2);scene.updateMatrixWorld(true);core.update(seconds*1000);
  const storedCores=absorptionStudy.setTime(seconds,{cancelled:!!options.cancelled,dying:!!options.dying});
- return{...render({yaw:0,focusLocal:[0,2.5,.1],...options,showAttackFX:false}),storedCores,studySeconds:seconds,scope:'Own stored-core inward flow only. Grille opening, four-wing reconstruction and live phase integration remain incomplete'};
+ return{...render({yaw:0,focusLocal:[0,2.5,.1],...options,showAttackFX:false}),storedCores,studySeconds:seconds,storageClip:storageClip?.name||null,scope:'Own-cache absorption study; grille motion candidate requires enlarged QA. Cache-light depletion/four wings/live phase integration remain incomplete'};
 }
 window.coreReview={render,poseStudy,contactPeaks,absorption,clips:gl.animations.map(c=>({name:c.name,duration:c.duration})),png:()=>renderer.domElement.toDataURL('image/png'),renderer,o,scene,camera};
 window.coreReview.initial=render();

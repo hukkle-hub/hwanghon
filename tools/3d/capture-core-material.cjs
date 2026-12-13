@@ -12,14 +12,16 @@ const server=http.createServer((req,res)=>{
  if(!file.startsWith(repo+path.sep)||!['GET','HEAD'].includes(req.method)){res.writeHead(403).end();return;}
  fs.stat(file,(err,s)=>{if(err||!s.isFile()){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'});if(req.method==='HEAD')res.end();else fs.createReadStream(file).pipe(res);});
 });
-const report={method:'Original textures + production rim/core/kit/stage; fixed render samples, not realtime playback',errors:[],samples:[],sourceSHA256:createHash('sha256').update(fs.readFileSync(path.join(repo,'art/review/part1/celestial-recovery-study.glb'))).digest('hex')};
+const storageCandidate=process.env.QA_STORAGE_CANDIDATE;if(storageCandidate&&storageCandidate!=='v2')throw Error('Unknown storage candidate');
+const asset=storageCandidate==='v2'?'art/review/part1/celestial-storage-open-study-v2.glb':'art/review/part1/celestial-recovery-study.glb';
+const report={method:'Original textures + production rim/core/kit/stage; fixed render samples, not realtime playback',errors:[],samples:[],sourceSHA256:createHash('sha256').update(fs.readFileSync(path.join(repo,asset))).digest('hex')};
 let browser;
 (async()=>{try{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const page=await browser.newPage({viewport:{width:1000,height:850}});
  page.on('pageerror',e=>report.errors.push(e.message));page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
- await page.goto('http://127.0.0.1:'+server.address().port+'/tools/3d/core-material-review.html');
+ await page.goto('http://127.0.0.1:'+server.address().port+'/tools/3d/core-material-review.html'+(storageCandidate?'?storage='+storageCandidate:''));
  await page.waitForFunction(()=>!!window.coreReview,{},{timeout:120000});
  async function capture(name,options){const state=await page.evaluate(options=>window.coreReview.render(options),options);
   assert.ok(state.originalTextureCount>0,'Original body textures missing');assert.equal(state.shaderErrors,0,'Shader failed');
@@ -37,7 +39,7 @@ let browser;
    }
    assert.deepEqual(report.errors,[]);report.complete=true;return;
   }
-  const film=process.env.QA_FILM==='1',samples=film?Array.from({length:121},(_,i)=>i/30):[0,.8,1.5,2.5,3.6,4];
+  const film=process.env.QA_FILM==='1',samples=film?Array.from({length:storageCandidate?133:121},(_,i)=>i/30):[0,.8,1.5,2.5,3.6,4,...(storageCandidate?[4.4]:[])];
   if(film)fs.mkdirSync(path.join(out,'film'));
   for(let i=0;i<samples.length;i++){
    const state=await page.evaluate(t=>window.coreReview.absorption(t),samples[i]);assert.equal(state.shaderErrors,0);
