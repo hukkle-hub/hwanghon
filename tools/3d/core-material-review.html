@@ -11,6 +11,8 @@ import {setupKitMotion,applyKitAction,prepareKitMotion,updateKitMotion} from '..
 import {addWindRig} from '../../js/mmo/windup.js';
 import {CELESTIAL_CORE_SURFACE} from './celestial-core-surface.mjs';
 import {createReviewPoser} from './boss-close-review.mjs';
+import {createCelestialAbsorption} from '../../js/mmo/celestial-absorption.js';
+import {CELESTIAL_STORAGE_SURFACE} from './celestial-storage-surface.mjs';
 
 const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas'),antialias:true,preserveDrawingBuffer:true});
 renderer.setPixelRatio(1);renderer.outputColorSpace=T.SRGBColorSpace;
@@ -48,15 +50,16 @@ function advance(target){
   prepareKitMotion(o,now);o.mixer.update(dt);updateKitMotion(o,dt,now);stage.tick(dt,now);scene.updateMatrixWorld(true);
  }
 }
-function render({at=-1,width=1000,height=800,view='close',yaw=150,elevation=.24,normalView=false,occluded=false,light=true,showCore=true}={}){
+function render({at=-1,width=1000,height=800,view='close',yaw=150,elevation=.24,focusLocal=null,normalView=false,occluded=false,light=true,showCore=true,showAttackFX=true}={}){
  advance(at);renderer.setSize(width,height);camera.aspect=width/height;camera.updateProjectionMatrix();
- const target=view==='whole'?new T.Box3().setFromObject(model).getCenter(new T.Vector3()):core.group.position.clone();
- const distance=view==='whole'?12:1.15,a=yaw*Math.PI/180;
+ const target=focusLocal?core.socket.node.localToWorld(new T.Vector3(...focusLocal)):view==='whole'?new T.Box3().setFromObject(model).getCenter(new T.Vector3()):core.group.position.clone();
+ const distance=view==='whole'?12:focusLocal?2.5:1.15,a=yaw*Math.PI/180;
  const direction=normalView?core.socket.worldNormal(new T.Vector3()).multiplyScalar(distance):new T.Vector3(Math.sin(a)*distance,distance*elevation,Math.cos(a)*distance);
  camera.position.copy(target).add(direction);camera.lookAt(target);
  blocker.visible=occluded;blocker.position.copy(target).lerp(camera.position,.34);blocker.quaternion.copy(camera.quaternion);
  const saved=core.light?.visible,coreVisible=core.group.visible;if(core.light)core.light.visible=saved&&light;core.group.visible=coreVisible&&showCore;
- renderer.render(scene,camera);if(core.light)core.light.visible=saved;core.group.visible=coreVisible;
+ const attackVisible=o.kfx.attackFX.group.visible;o.kfx.attackFX.group.visible=attackVisible&&showAttackFX;
+ renderer.render(scene,camera);if(core.light)core.light.visible=saved;core.group.visible=coreVisible;o.kfx.attackFX.group.visible=attackVisible;
  return {time,dead,removed,bodyVisible:root.visible,coreVisible:core.group.visible,source,bodyScale:scale,bodyHeight:o.h,corePosition:core.group.position.toArray(),
   emissiveIntensity:core.crystal.material.emissiveIntensity,coreLightIntensity:(core.light?.intensity??0),
   kitGlowIntensity:o.kfx.glow.intensity,rim:o.stage.rimK.value,aura:o.stage.aura?.material.opacity,
@@ -83,6 +86,16 @@ function contactPeaks(){
   return{name:clip.name,duration:clip.duration,peak,method:'maximum actual mounting-surface vertex displacement at authored key times'};
  });
 }
-window.coreReview={render,poseStudy,contactPeaks,clips:gl.animations.map(c=>({name:c.name,duration:c.duration})),png:()=>renderer.domElement.toDataURL('image/png'),renderer,o,scene,camera};
+let absorptionStudy,absorptionTime=0;
+function absorption(seconds,options={}){
+ if(dead)throw Error('Use a fresh fixture for absorption study');
+ absorptionStudy??=createCelestialAbsorption(o,scene,CELESTIAL_STORAGE_SURFACE);if(!absorptionStudy)throw Error('Stale storage mesh');
+ if(seconds<absorptionTime)absorptionStudy.reset();absorptionTime=seconds; // Explicit QA scrub, never a network clock rollback.
+ if(o.wind){o.wind.g.position.set(0,0,0);o.wind.g.rotation.set(0,0,0);o.wind.g.scale.set(1,1,1);}
+ directPose('idle',seconds%2.2);scene.updateMatrixWorld(true);core.update(seconds*1000);
+ const storedCores=absorptionStudy.setTime(seconds,{cancelled:!!options.cancelled,dying:!!options.dying});
+ return{...render({yaw:0,focusLocal:[0,2.5,.1],...options,showAttackFX:false}),storedCores,studySeconds:seconds,scope:'Own stored-core inward flow only. Grille opening, four-wing reconstruction and live phase integration remain incomplete'};
+}
+window.coreReview={render,poseStudy,contactPeaks,absorption,clips:gl.animations.map(c=>({name:c.name,duration:c.duration})),png:()=>renderer.domElement.toDataURL('image/png'),renderer,o,scene,camera};
 window.coreReview.initial=render();
 </script></html>

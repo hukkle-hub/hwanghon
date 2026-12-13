@@ -28,6 +28,34 @@ let browser;
   const png=await page.evaluate(()=>window.coreReview.png());fs.writeFileSync(path.join(out,name+'.png'),Buffer.from(png.split(',')[1],'base64'));
   report.samples.push({file:name+'.png',options,...state});console.log(name);
  }
+ if(process.env.QA_ABSORPTION==='1'){
+  if(process.env.QA_ABSORB_INTERRUPTS==='1'){
+   for(const [label,time,options]of [['live',1,{}],['cancel',1.5,{cancelled:true}],['late-cancel',3,{}],['fresh',0,{}],['death',1.5,{dying:true}],['late-death',3,{}]]){
+    const state=await page.evaluate(({time,options})=>window.coreReview.absorption(time,options),{time,options}),png=await page.evaluate(()=>window.coreReview.png());
+    if(label.includes('cancel')||label.includes('death'))assert.equal(state.storedCores.blocked,true);
+    const file=label+'.png';fs.writeFileSync(path.join(out,file),Buffer.from(png.split(',')[1],'base64'));report.samples.push({file,...state});
+   }
+   assert.deepEqual(report.errors,[]);report.complete=true;return;
+  }
+  const film=process.env.QA_FILM==='1',samples=film?Array.from({length:121},(_,i)=>i/30):[0,.8,1.5,2.5,3.6,4];
+  if(film)fs.mkdirSync(path.join(out,'film'));
+  for(let i=0;i<samples.length;i++){
+   const state=await page.evaluate(t=>window.coreReview.absorption(t),samples[i]);assert.equal(state.shaderErrors,0);
+   if(i===samples.length-1){assert.equal(state.storedCores.consumed,32);assert.equal(state.storedCores.remaining,0);}
+   const file=film?'film/pose-'+String(i).padStart(3,'0')+'.png':'absorb-'+samples[i]+'.png',png=await page.evaluate(()=>window.coreReview.png());
+   fs.writeFileSync(path.join(out,file),Buffer.from(png.split(',')[1],'base64'));report.samples.push({file,...state});console.log(file);
+  }
+  const state=await page.evaluate(()=>window.coreReview.absorption(1.5,{yaw:45})),png=await page.evaluate(()=>window.coreReview.png());fs.writeFileSync(path.join(out,'absorb-side.png'),Buffer.from(png.split(',')[1],'base64'));report.samples.push({file:'absorb-side.png',...state});
+  for(const [label,options]of [['whole',{view:'whole',focusLocal:null}],['landscape',{view:'whole',focusLocal:null,width:750,height:298}]]){
+   const state=await page.evaluate(options=>window.coreReview.absorption(1.5,options),options),png=await page.evaluate(()=>window.coreReview.png());fs.writeFileSync(path.join(out,label+'.png'),Buffer.from(png.split(',')[1],'base64'));report.samples.push({file:label+'.png',...state});
+  }
+  assert.deepEqual(report.errors,[]);report.complete=true;return;
+ }
+ if(process.env.QA_STORAGE_FRONT==='1'){
+  const showAttackFX=process.env.QA_STORAGE_CLEAN!=='1';
+  for(const yaw of [0,45,315])await capture('storage-front-'+yaw,{yaw,focusLocal:[0,2.5,.1],showCore:false,showAttackFX});
+  await capture('front-whole',{yaw:0,view:'whole',showCore:false,showAttackFX});assert.deepEqual(report.errors,[]);report.complete=true;return;
+ }
  if(process.env.QA_FRAME_PATCH==='1'){
   fs.mkdirSync(path.join(out,'film'));for(const frame of [0,60,132,133,134,135])await capture('film/pose-'+String(frame).padStart(3,'0'),{at:frame<15?-1:(frame-15)/30});
   await capture('dead-whole',{at:4,view:'whole'});assert.deepEqual(report.errors,[]);report.complete=true;return;
