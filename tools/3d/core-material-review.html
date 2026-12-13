@@ -10,6 +10,7 @@ import {createBossStage,stageOf,rimify} from '../../js/mmo/boss-stage.js';
 import {setupKitMotion,applyKitAction,prepareKitMotion,updateKitMotion} from '../../js/mmo/kit-motion.js';
 import {addWindRig} from '../../js/mmo/windup.js';
 import {CELESTIAL_CORE_SURFACE} from './celestial-core-surface.mjs';
+import {createReviewPoser} from './boss-close-review.mjs';
 
 const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas'),antialias:true,preserveDrawingBuffer:true});
 renderer.setPixelRatio(1);renderer.outputColorSpace=T.SRGBColorSpace;
@@ -30,6 +31,7 @@ let box=new T.Box3().setFromObject(model);const scale=(b.visualH||b.h)/(box.max.
 model.scale.setScalar(scale);box.setFromObject(model);
 model.position.set(model.position.x-(box.min.x+box.max.x)/2,model.position.y-box.min.y,model.position.z-(box.min.z+box.max.z)/2);
 const root=new T.Group();root.position.y=b.fly||0;root.add(model);scene.add(root);
+const directPose=createReviewPoser(model,gl.animations);
 const o={b,root,model,h:box.max.y-box.min.y};
 const kit=(await loadCjs('../../server/field-boss-kit.cjs')).KITS.celestial2;
 setupKitMotion(o,gl,model,scene,{...kit,coreSurface:CELESTIAL_CORE_SURFACE});addWindRig(T,o);
@@ -46,15 +48,16 @@ function advance(target){
   prepareKitMotion(o,now);o.mixer.update(dt);updateKitMotion(o,dt,now);stage.tick(dt,now);scene.updateMatrixWorld(true);
  }
 }
-function render({at=-1,width=1000,height=800,view='close',yaw=150,occluded=false,light=true,showCore=true}={}){
+function render({at=-1,width=1000,height=800,view='close',yaw=150,elevation=.24,normalView=false,occluded=false,light=true,showCore=true}={}){
  advance(at);renderer.setSize(width,height);camera.aspect=width/height;camera.updateProjectionMatrix();
  const target=view==='whole'?new T.Box3().setFromObject(model).getCenter(new T.Vector3()):core.group.position.clone();
  const distance=view==='whole'?12:1.15,a=yaw*Math.PI/180;
- camera.position.copy(target).add(new T.Vector3(Math.sin(a)*distance,distance*.24,Math.cos(a)*distance));camera.lookAt(target);
+ const direction=normalView?core.socket.worldNormal(new T.Vector3()).multiplyScalar(distance):new T.Vector3(Math.sin(a)*distance,distance*elevation,Math.cos(a)*distance);
+ camera.position.copy(target).add(direction);camera.lookAt(target);
  blocker.visible=occluded;blocker.position.copy(target).lerp(camera.position,.34);blocker.quaternion.copy(camera.quaternion);
  const saved=core.light?.visible,coreVisible=core.group.visible;if(core.light)core.light.visible=saved&&light;core.group.visible=coreVisible&&showCore;
  renderer.render(scene,camera);if(core.light)core.light.visible=saved;core.group.visible=coreVisible;
- return {time,dead,removed,source,bodyScale:scale,bodyHeight:o.h,corePosition:core.group.position.toArray(),
+ return {time,dead,removed,bodyVisible:root.visible,coreVisible:core.group.visible,source,bodyScale:scale,bodyHeight:o.h,corePosition:core.group.position.toArray(),
   emissiveIntensity:core.crystal.material.emissiveIntensity,coreLightIntensity:(core.light?.intensity??0),
   kitGlowIntensity:o.kfx.glow.intensity,rim:o.stage.rimK.value,aura:o.stage.aura?.material.opacity,
   originalTextureCount:(()=>{const textures=new Set();model.traverse(m=>{for(const mat of [].concat(m.material||[]))for(const value of Object.values(mat))if(value?.isTexture)textures.add(value);});return textures.size;})(),
@@ -62,6 +65,24 @@ function render({at=-1,width=1000,height=800,view='close',yaw=150,occluded=false
   shaderErrors:renderer.info.programs.filter(p=>p.diagnostics?.runnable===false).length,
   limits:'Isolated deterministic software WebGL fixture; no AI/server/field/mobile performance/2-player acceptance'};
 }
-window.coreReview={render,png:()=>renderer.domElement.toDataURL('image/png'),renderer,o,scene,camera};
+function poseStudy(clip,seconds,options={}){
+ if(dead)throw Error('Use a fresh fixture for direct clip studies');
+ const animation=gl.animations.find(c=>c.name===clip);if(!animation)throw Error('Unknown clip '+clip);
+ if(o.wind){o.wind.g.position.set(0,0,0);o.wind.g.rotation.set(0,0,0);o.wind.g.scale.set(1,1,1);}
+ directPose(clip,Math.max(0,Math.min(animation.duration,seconds)));scene.updateMatrixWorld(true);core.update(seconds*1000);
+ return{...render(options),poseStudy:clip,clipSeconds:seconds,scope:'Direct makePoser surface-contact study, not field reaction timing'};
+}
+function contactPeaks(){
+ // Multi-target morph tracks need actual surface displacement, not a scalar
+ // track-value heuristic which misses their short reaction peaks.
+ const mesh=core.socket.node,ids=[...new Set(CELESTIAL_CORE_SURFACE.housingFeet.flatMap(f=>f.vertices))],point=new T.Vector3();
+ return gl.animations.map(clip=>{
+  directPose(clip.name,0);const rest=ids.map(i=>mesh.getVertexPosition(i,new T.Vector3()).applyMatrix4(mesh.matrixWorld));
+  let peak=0,best=-1;const times=[...new Set(clip.tracks.flatMap(t=>Array.from(t.times)))];
+  for(const time of times){directPose(clip.name,time);let score=0;ids.forEach((i,n)=>{mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld);score+=point.distanceToSquared(rest[n]);});if(score>best){best=score;peak=time;}}
+  return{name:clip.name,duration:clip.duration,peak,method:'maximum actual mounting-surface vertex displacement at authored key times'};
+ });
+}
+window.coreReview={render,poseStudy,contactPeaks,clips:gl.animations.map(c=>({name:c.name,duration:c.duration})),png:()=>renderer.domElement.toDataURL('image/png'),renderer,o,scene,camera};
 window.coreReview.initial=render();
 </script></html>

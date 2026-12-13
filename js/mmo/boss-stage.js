@@ -157,7 +157,10 @@ body.bossCine #bsBars i{ height:11vh } body.bossCine #hud{ opacity:0; pointer-ev
         if (o.model) { let dy = 0; if (!y.clip) { const k = smooth((y.t - .3) / 1.6), tilt = (st.span || 0) < h * 1.1; if (tilt) o.model.rotation.x = y.rx0 + k * .32; dy = k * h * .12; }   /* 정지 모델: 앞으로 기울며 주저앉는다 — 긴 몸은 기울이면 꼬리가 하늘로 들려 가라앉기만 */
           if (y.t > y.timing.sinkAt) { y.sink = Math.min(1, (y.t - y.timing.sinkAt) / .9); dy += y.sink * h * .5; if (st.aura) st.aura.material.opacity *= .9; }
           o.model.position.y = flight.modelY - dy; }
-        if (y.t > y.timing.finishAt) { st.dying = null; o.root.position.y = y.ry0; if (o.model) { o.model.position.y = y.y0; o.model.rotation.x = y.rx0; } st.warnKey = ''; y.done && y.done(); } }
+        if (y.t > y.timing.finishAt) { st.dying = null; o.root.position.y = y.ry0; if (o.model) { o.model.position.y = y.y0; o.model.rotation.x = y.rx0; } st.warnKey = ''; y.done && y.done(); }
+        // Kit effects update before this stage's flight/sink transform. Refresh
+        // measured attachments afterward so even the first sinking frame fits.
+        FX(o)?.surfaceCore?.syncSurface(); }
     }
     { let d = 0; for (const o of list) { const f = FX(o); if (f && f.dim && o.root.visible) d = Math.max(d, f.dim); } dim = reduced ? d * .6 : d; }   /* 방전 폭우: 하늘이 어두워진다 — world3d 가 그릴 때 노출에 곱한다 (조작 화면은 그대로) */
     /* 배경음: 살아 있는 보스 근처면 보스 곡 */
